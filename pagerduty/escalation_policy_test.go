@@ -155,3 +155,49 @@ func TestEscalationPoliciesUpdateTeams(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEscalationPoliciesUpdateSendOchonsThroughLevel(t *testing.T) {
+	setup()
+	defer teardown()
+
+	level := 2
+	input := &EscalationPolicy{Name: "foo", SendOchonsThroughLevel: &level}
+
+	mux.HandleFunc("/escalation_policies/1", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "PUT")
+		v := new(EscalationPolicyPayload)
+		json.NewDecoder(r.Body).Decode(v)
+		if !reflect.DeepEqual(v.EscalationPolicy, input) {
+			t.Errorf("Request body = %+v, want %+v", v, input)
+		}
+		w.Write([]byte(`{"escalation_policy": {"name": "foo", "id": "1", "send_ochons_through_level": 2}}`))
+	})
+
+	resp, _, err := client.EscalationPolicies.Update("1", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := &EscalationPolicy{Name: "foo", ID: "1", SendOchonsThroughLevel: &level}
+	if !reflect.DeepEqual(resp, want) {
+		t.Errorf("returned \n\n%#v want \n\n%#v", resp, want)
+	}
+}
+
+// An unset level must be sent as an explicit null so that an update clears it.
+func TestEscalationPolicySendOchonsThroughLevelMarshalsNull(t *testing.T) {
+	b, err := json.Marshal(&EscalationPolicy{Name: "foo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var m map[string]interface{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+
+	v, ok := m["send_ochons_through_level"]
+	if !ok || v != nil {
+		t.Errorf("send_ochons_through_level = %v (present: %v), want explicit null", v, ok)
+	}
+}
